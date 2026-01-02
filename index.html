@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Airbnb ↔ Booking 定价策略（按“总结”公式）</title>
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#f6f7fb">
+
+  <style>
+    :root{
+      --bg1:#f7f3ff;
+      --bg2:#e8f7ff;
+      --bg3:#fff7e8;
+
+      --card:#ffffffcc;
+      --text:#1f2430;
+      --muted:#5b6472;
+
+      --shadow: 0 10px 30px rgba(31,36,48,.10);
+      --radius: 18px;
+
+      /* platform accents */
+      --air:#ff5a77;         /* Airbnb pink-red */
+      --airSoft:rgba(255,90,119,.18);
+      --book:#3b82f6;        /* Booking blue */
+      --bookSoft:rgba(59,130,246,.18);
+
+      --focusRing: rgba(120,155,255,.18);
+    }
+
+    *{box-sizing:border-box}
+    body{
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+      margin:16px;
+      color:var(--text);
+      background:
+        radial-gradient(1200px 600px at 10% 10%, var(--bg1), transparent 60%),
+        radial-gradient(1200px 600px at 90% 20%, var(--bg2), transparent 60%),
+        radial-gradient(1200px 600px at 50% 95%, var(--bg3), transparent 60%),
+        #f6f7fb;
+      min-height:100vh;
+    }
+
+    .wrap{max-width:900px;margin:0 auto}
+
+    .card{
+      background:var(--card);
+      border:1px solid rgba(255,255,255,.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-radius:var(--radius);
+      padding:14px;
+      margin:0 0 14px;
+      box-shadow:var(--shadow);
+    }
+
+    h1{font-size:18px;margin:0 0 10px}
+    h2{font-size:15px;margin:0 0 10px}
+    .hint{font-size:12px;color:var(--muted);line-height:1.5}
+
+    .pill{
+      display:inline-block;
+      background:rgba(255,255,255,.75);
+      border:1px solid rgba(255,255,255,.9);
+      border-radius:999px;
+      padding:6px 10px;
+      font-size:12px;
+      margin:8px 8px 0 0;
+      color:#3b4352;
+    }
+
+    /* Tabs */
+    .tabs{
+      display:flex; gap:10px; flex-wrap:wrap;
+      padding:6px;
+      border-radius:999px;
+      background:rgba(255,255,255,.65);
+      border:1px solid rgba(255,255,255,.85);
+      box-shadow:0 6px 16px rgba(31,36,48,.06);
+      width:fit-content;
+    }
+    .tabbtn{
+      appearance:none; border:0;
+      padding:10px 14px;
+      border-radius:999px;
+      background:transparent;
+      cursor:pointer;
+      font-size:14px;
+      color:#2b3240;
+    }
+    .tabbtn.active{
+      background:linear-gradient(135deg, rgba(255,90,119,.22), rgba(59,130,246,.18));
+      box-shadow:0 10px 18px rgba(31,36,48,.08);
+      border:1px solid rgba(255,255,255,.9);
+    }
+
+    /* guests selector */
+    .radio{display:flex;gap:14px;flex-wrap:wrap}
+    .radio label{
+      display:flex;align-items:center;gap:8px;margin:0;
+      font-size:14px;
+      padding:8px 10px;
+      border-radius:999px;
+      background:rgba(255,255,255,.6);
+      border:1px solid rgba(255,255,255,.9);
+      box-shadow:0 6px 16px rgba(31,36,48,.06);
+      user-select:none;
+      cursor:pointer;
+    }
+    .radio input{transform:scale(1.05)}
+
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .col{flex:1;min-width:240px}
+
+    label{display:block;font-size:13px;margin:6px 0 6px;color:#222}
+
+    input[type="number"]{
+      width:100%;
+      padding:12px 12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.95);
+      background:rgba(255,255,255,.85);
+      font-size:16px;
+      outline:none;
+    }
+    input[type="number"]:focus{
+      box-shadow: 0 0 0 4px var(--focusRing);
+    }
+
+    /* platform input accents */
+    .air input[type="number"]{
+      border-color: rgba(255,90,119,.45);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+    }
+    .air input[type="number"]:focus{
+      border-color: rgba(255,90,119,.75);
+      box-shadow: 0 0 0 4px var(--airSoft);
+    }
+    .book input[type="number"]{
+      border-color: rgba(59,130,246,.45);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+    }
+    .book input[type="number"]:focus{
+      border-color: rgba(59,130,246,.75);
+      box-shadow: 0 0 0 4px var(--bookSoft);
+    }
+
+    .tag{
+      display:inline-flex;align-items:center;gap:8px;
+      font-size:12px;color:#2b3240;
+      padding:6px 10px;border-radius:999px;
+      background:rgba(255,255,255,.7);
+      border:1px solid rgba(255,255,255,.9);
+    }
+    .dot{width:9px;height:9px;border-radius:99px;display:inline-block}
+    .dot.air{background:var(--air)}
+    .dot.book{background:var(--book)}
+
+    details{margin-top:12px}
+    summary{cursor:pointer;font-size:14px;color:#2b3240}
+
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+    @media (max-width:700px){ .grid{grid-template-columns:1fr} }
+
+    .box{
+      border:1px solid rgba(255,255,255,.85);
+      border-radius:16px;
+      padding:12px;
+      background:rgba(255,255,255,.70);
+    }
+
+    .kv{display:flex;justify-content:space-between;gap:10px;margin:7px 0;font-size:13px}
+    .mono{font-variant-numeric:tabular-nums}
+    .val.air{color:#b4233a}
+    .val.book{color:#1f5fbf}
+
+    .divider{height:1px;background:rgba(31,36,48,.08);margin:10px 0}
+
+    .table{
+      width:100%;
+      border-collapse:separate;
+      border-spacing:0;
+      overflow:hidden;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.9);
+      background:rgba(255,255,255,.75);
+    }
+    .table th,.table td{
+      padding:10px 10px;
+      font-size:13px;
+      text-align:left;
+      border-bottom:1px solid rgba(31,36,48,.08);
+    }
+    .table tr:last-child td{border-bottom:0}
+    .table th{color:#2b3240;font-weight:600}
+    .right{text-align:right}
+  </style>
+</head>
+
+<body>
+<div class="wrap">
+
+  <div class="card">
+    <h1>Airbnb ↔ Booking 定价策略</h1>
+    <div class="hint">
+      固定 2 晚；extra：4/6/8 人对应 +0/+30/+60。<br>
+      Airbnb guest pay: ((base + extra)*2 + 90) * 1.31<br>
+      Booking guest pay: (base + extra)*2*0.9 + 139
+    </div>
+
+    <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap">
+      <span class="tag"><span class="dot air"></span>Airbnb</span>
+      <span class="tag"><span class="dot book"></span>Booking.com</span>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="tabs">
+        <button class="tabbtn active" id="tabBtn1" type="button">双向反推</button>
+        <button class="tabbtn" id="tabBtn2" type="button">价格结构对比</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 1 -->
+  <div id="tab1">
+
+    <div class="card">
+      <h2>客人人数</h2>
+      <div class="radio">
+        <label><input type="radio" name="guests" value="4" checked>4人</label>
+        <label><input type="radio" name="guests" value="6">6人</label>
+        <label><input type="radio" name="guests" value="8">8人</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>输入任意一边，自动反推另一边</h2>
+
+      <div class="row">
+        <div class="col air">
+          <label id="labelAirbnb">Airbnb base price（4人 / 每晚）</label>
+          <input id="airbnbBase" type="number" inputmode="decimal" placeholder="例如 155" />
+          <div class="hint">你在 Airbnb 里要设置的 nightly price。</div>
+        </div>
+
+        <div class="col book">
+          <label id="labelBooking">Booking.com base price（4人 / 每晚）</label>
+          <input id="bookingBase" type="number" inputmode="decimal" placeholder="例如 210" />
+          <div class="hint">你在 Booking.com 里要设置的 nightly price。</div>
+        </div>
+      </div>
+
+      <details>
+        <summary>查看明细（用于核对Excel）</summary>
+        <div class="grid">
+          <div class="box">
+            <div class="kv"><span>Guests</span><span id="dGuestsA" class="mono"></span></div>
+            <div class="kv"><span>extra（+0/+30/+60）</span><span id="dExtraA" class="mono"></span></div>
+            <div class="kv"><span>Airbnb guest pay</span><span id="dGuestPayA" class="mono val air"></span></div>
+          </div>
+          <div class="box">
+            <div class="kv"><span>Guests</span><span id="dGuestsB" class="mono"></span></div>
+            <div class="kv"><span>extra（+0/+30/+60）</span><span id="dExtraB" class="mono"></span></div>
+            <div class="kv"><span>Booking guest pay</span><span id="dGuestPayB" class="mono val book"></span></div>
+          </div>
+        </div>
+      </details>
+
+      <div class="box" style="margin-top:12px">
+        <div class="kv">
+          <span>Airbnb host payout（约）</span>
+          <span id="hostAirbnb" class="mono val air"></span>
+        </div>
+        <div class="kv">
+          <span>Booking host payout（约）</span>
+          <span id="hostBooking" class="mono val book"></span>
+        </div>
+        <div class="hint" style="margin-top:6px">
+          估算口径：Airbnb ≈ guest pay × 0.8；Booking ≈ guest pay × 0.75
+        </div>
+      </div>
+
+      <div class="hint" style="margin-top:10px">
+        寻找出两个平台都差不多的价格，再展开明细核对 guest pay 的差异是否可接受。
+      </div>
+    </div>
+
+  </div>
+
+  <!-- TAB 2 -->
+  <div id="tab2" style="display:none">
+
+    <div class="card">
+      <h2>输入一个价格，一次看 4/6/8 的 guest pay，并用“6人”对齐来推荐另一平台</h2>
+
+      <div class="row">
+        <div class="col air">
+          <label>Airbnb base price（每晚）</label>
+          <input id="tab2Airbnb" type="number" inputmode="decimal" placeholder="例如 220" />
+          <div class="hint">
+            输入 Airbnb 价格后，会分别计算 Airbnb 与 Booking 在 4/6/8 人下的 guest pay，并显示 6 人的 host payout 对比。
+          </div>
+        </div>
+
+        <div class="col book">
+          <label>Booking.com base price（每晚）</label>
+          <input id="tab2Booking" type="number" inputmode="decimal" placeholder="例如 300" />
+          <div class="hint">
+            你也可以同时输入两边价格，用于比较它们在不同人数下的结果。
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="box" style="margin-top:12px">
+        <div class="kv">
+          <span>6人 Airbnb host payout（约）</span>
+          <span id="t2HostAirbnb" class="mono val air"></span>
+        </div>
+        <div class="kv">
+          <span>6人 Booking host payout（约）</span>
+          <span id="t2HostBooking" class="mono val book"></span>
+        </div>
+        <div class="hint" style="margin-top:6px">
+          估算口径：Airbnb ≈ guest pay × 0.8；Booking ≈ guest pay × 0.75
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <table class="table">
+        <thead>
+          <tr>
+            <th>人数</th>
+            <th class="right"><span class="dot air" style="vertical-align:middle"></span> Airbnb guest pay</th>
+            <th class="right"><span class="dot book" style="vertical-align:middle"></span> Booking guest pay</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>4人</td>
+            <td class="right mono val air" id="t2A4"></td>
+            <td class="right mono val book" id="t2B4"></td>
+          </tr>
+          <tr>
+            <td>6人</td>
+            <td class="right mono val air" id="t2A6"></td>
+            <td class="right mono val book" id="t2B6"></td>
+          </tr>
+          <tr>
+            <td>8人</td>
+            <td class="right mono val air" id="t2A8"></td>
+            <td class="right mono val book" id="t2B8"></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="hint" style="margin-top:10px">
+        这里的目的是“观察”：输入一个价格，在4/6/8 人 的情况下各平台客人看到的价格。
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  // ======= constants: exactly your formulas =======
+  const NIGHTS = 2;
+  const AIRBNB_CLEANING = 90;
+  const AIRBNB_MULT = 1.31;
+
+  const BOOKING_GENIUS = 0.9;
+  const BOOKING_CLEANING = 139;
+
+  // ===== Host payout (approximate) =====
+function airbnbHostPayoutFromGuestPay(guestPay) {
+  return guestPay * 0.8;
+}
+
+function bookingHostPayoutFromGuestPay(guestPay) {
+  return guestPay * 0.75;
+}
+
+  function money(x) {
+    if (!isFinite(x)) return "";
+    return (Math.round(x * 100) / 100).toFixed(2);
+  }
+
+  function extra(g) {
+    if (g === 6) return 30;
+    if (g === 8) return 60;
+    return 0;
+  }
+
+  function airbnbGuestPay(base, g) {
+    return (((base + extra(g)) * NIGHTS) + AIRBNB_CLEANING) * AIRBNB_MULT;
+  }
+
+  function bookingGuestPay(base, g) {
+    return ((base + extra(g)) * NIGHTS * BOOKING_GENIUS) + BOOKING_CLEANING;
+  }
+
+  // Solve booking base from airbnb base by equating guest pay at given g
+  function solveBookingFromAirbnb(airBase, g) {
+    const target = airbnbGuestPay(airBase, g);
+    return ((target - BOOKING_CLEANING) / (NIGHTS * BOOKING_GENIUS)) - extra(g);
+  }
+
+  // Solve airbnb base from booking base by equating guest pay at given g
+  function solveAirbnbFromBooking(bookBase, g) {
+    const target = bookingGuestPay(bookBase, g);
+    return (((target / AIRBNB_MULT) - AIRBNB_CLEANING) / NIGHTS) - extra(g);
+  }
+
+  // ======= TAB 1 (双向反推) =======
+  function guests() {
+    return Number(document.querySelector('input[name="guests"]:checked').value);
+  }
+
+  const a = document.getElementById("airbnbBase");
+  const b = document.getElementById("bookingBase");
+
+  const labelAirbnb = document.getElementById("labelAirbnb");
+  const labelBooking = document.getElementById("labelBooking");
+
+  const dGuestsA = document.getElementById("dGuestsA");
+  const dGuestsB = document.getElementById("dGuestsB");
+  const dExtraA = document.getElementById("dExtraA");
+  const dExtraB = document.getElementById("dExtraB");
+  const dGuestPayA = document.getElementById("dGuestPayA");
+  const dGuestPayB = document.getElementById("dGuestPayB");
+
+  let lastEdited = "airbnb";
+
+  function updateDynamicLabels() {
+    const g = guests();
+    labelAirbnb.textContent = `Airbnb base price（${g}人 / 每晚）`;
+    labelBooking.textContent = `Booking.com base price（${g}人 / 每晚）`;
+  }
+
+  function refreshDetails() {
+    const g = guests();
+    const ex = extra(g);
+
+    dGuestsA.textContent = g;
+    dGuestsB.textContent = g;
+    dExtraA.textContent = money(ex);
+    dExtraB.textContent = money(ex);
+
+    const airBase = Number(a.value);
+    const bookBase = Number(b.value);
+
+    dGuestPayA.textContent = isFinite(airBase) ? money(airbnbGuestPay(airBase, g)) : "";
+    dGuestPayB.textContent = isFinite(bookBase) ? money(bookingGuestPay(bookBase, g)) : "";
+    // ---- Host payout (approximate) ----
+    const airGuest = isFinite(airBase)
+      ? airbnbGuestPay(airBase, g)
+      : NaN;
+
+    const bookGuest = isFinite(bookBase)
+      ? bookingGuestPay(bookBase, g)
+      : NaN;
+
+    document.getElementById("hostAirbnb").textContent =
+      isFinite(airGuest)
+        ? money(airbnbHostPayoutFromGuestPay(airGuest))
+        : "";
+
+    document.getElementById("hostBooking").textContent =
+      isFinite(bookGuest)
+        ? money(bookingHostPayoutFromGuestPay(bookGuest))
+        : "";
+  }
+
+  function onAirbnb() {
+    lastEdited = "airbnb";
+    const g = guests();
+    const airBase = Number(a.value);
+    if (!isFinite(airBase)) { refreshDetails(); return; }
+    const bookBase = solveBookingFromAirbnb(airBase, g);
+    if (isFinite(bookBase)) b.value = money(bookBase);
+    refreshDetails();
+  }
+
+  function onBooking() {
+    lastEdited = "booking";
+    const g = guests();
+    const bookBase = Number(b.value);
+    if (!isFinite(bookBase)) { refreshDetails(); return; }
+    const airBase = solveAirbnbFromBooking(bookBase, g);
+    if (isFinite(airBase)) a.value = money(airBase);
+    refreshDetails();
+  }
+
+  a.addEventListener("input", onAirbnb);
+  b.addEventListener("input", onBooking);
+
+  document.querySelectorAll('input[name="guests"]').forEach(r => {
+    r.addEventListener("change", () => {
+      updateDynamicLabels();
+      if (lastEdited === "booking") onBooking();
+      else onAirbnb();
+    });
+  });
+
+  // ======= TAB 2 (观察模式：不反向推价) =======
+  const tab2Airbnb = document.getElementById("tab2Airbnb");
+  const tab2Booking = document.getElementById("tab2Booking");
+
+  const t2A4 = document.getElementById("t2A4");
+  const t2A6 = document.getElementById("t2A6");
+  const t2A8 = document.getElementById("t2A8");
+  const t2B4 = document.getElementById("t2B4");
+  const t2B6 = document.getElementById("t2B6");
+  const t2B8 = document.getElementById("t2B8");
+
+  const t2HostAirbnb = document.getElementById("t2HostAirbnb");
+  const t2HostBooking = document.getElementById("t2HostBooking");
+
+  function clearTab2Outputs(){
+    t2A4.textContent = t2A6.textContent = t2A8.textContent = "";
+    t2B4.textContent = t2B6.textContent = t2B8.textContent = "";
+    t2HostAirbnb.textContent = "";
+    t2HostBooking.textContent = "";
+  }
+
+  function refreshTab2(){
+    const airBase = Number(tab2Airbnb.value);
+    const bookBase = Number(tab2Booking.value);
+
+    if (!isFinite(airBase) && !isFinite(bookBase)) {
+      clearTab2Outputs();
+      return;
+    }
+
+    // Airbnb side
+    if (isFinite(airBase)) {
+      const A4 = airbnbGuestPay(airBase, 4);
+      const A6 = airbnbGuestPay(airBase, 6);
+      const A8 = airbnbGuestPay(airBase, 8);
+
+      t2A4.textContent = money(A4);
+      t2A6.textContent = money(A6);
+      t2A8.textContent = money(A8);
+
+      t2HostAirbnb.textContent = money(airbnbHostPayoutFromGuestPay(A6));
+    } else {
+      t2A4.textContent = t2A6.textContent = t2A8.textContent = "";
+      t2HostAirbnb.textContent = "";
+    }
+
+    // Booking side
+    if (isFinite(bookBase)) {
+      const B4 = bookingGuestPay(bookBase, 4);
+      const B6 = bookingGuestPay(bookBase, 6);
+      const B8 = bookingGuestPay(bookBase, 8);
+
+      t2B4.textContent = money(B4);
+      t2B6.textContent = money(B6);
+      t2B8.textContent = money(B8);
+
+      t2HostBooking.textContent = money(bookingHostPayoutFromGuestPay(B6));
+    } else {
+      t2B4.textContent = t2B6.textContent = t2B8.textContent = "";
+      t2HostBooking.textContent = "";
+    }
+  }
+
+  tab2Airbnb.addEventListener("input", refreshTab2);
+  tab2Booking.addEventListener("input", refreshTab2);
+// ======= Tabs switching =======
+  const tabBtn1 = document.getElementById("tabBtn1");
+  const tabBtn2 = document.getElementById("tabBtn2");
+  const tab1 = document.getElementById("tab1");
+  const tab2 = document.getElementById("tab2");
+
+  function showTab(n){
+    if (n === 1){
+      tab1.style.display = "";
+      tab2.style.display = "none";
+      tabBtn1.classList.add("active");
+      tabBtn2.classList.remove("active");
+    } else {
+      tab1.style.display = "none";
+      tab2.style.display = "";
+      tabBtn1.classList.remove("active");
+      tabBtn2.classList.add("active");
+            refreshTab2();
+    }
+  }
+
+  tabBtn1.addEventListener("click", () => showTab(1));
+  tabBtn2.addEventListener("click", () => showTab(2));
+
+  // init defaults
+  updateDynamicLabels();
+  a.value = "155";
+  onAirbnb();
+
+  tab2Airbnb.value = "220";
+  refreshTab2();
+</script>
+<!--
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js");
+  }
+</script>
+-->
+</body>
+</html>
