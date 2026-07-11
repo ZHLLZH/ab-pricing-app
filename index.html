@@ -205,8 +205,8 @@
   <div class="card">
     <h1>Airbnb ↔ Booking 定价策略</h1>
     <div class="hint">
-      固定 2 晚；extra：4/6/8 人对应 +0/+30/+60。<br>
-      Airbnb guest pay: ((base + extra)*2 + 90) * 1.31<br>
+      固定 2 晚；extra：Airbnb 4/6/8 人对应 +0/+36/+72，Booking 4/6/8 人对应 +0/+30/+60。<br>
+      Airbnb guest pay: ((base + extra)*2 + 106) * 1.15（2026-07 单一服务费后，只剩GST）<br>
       Booking guest pay: (base + extra)*2*0.9 + 139
     </div>
 
@@ -257,7 +257,7 @@
         <div class="grid">
           <div class="box">
             <div class="kv"><span>Guests</span><span id="dGuestsA" class="mono"></span></div>
-            <div class="kv"><span>extra（+0/+30/+60）</span><span id="dExtraA" class="mono"></span></div>
+            <div class="kv"><span>extra（+0/+36/+72）</span><span id="dExtraA" class="mono"></span></div>
             <div class="kv"><span>Airbnb guest pay</span><span id="dGuestPayA" class="mono val air"></span></div>
           </div>
           <div class="box">
@@ -270,15 +270,19 @@
 
       <div class="box" style="margin-top:12px">
         <div class="kv">
-          <span>Airbnb host payout（约）</span>
+          <span>Airbnb App显示到手</span>
           <span id="hostAirbnb" class="mono val air"></span>
+        </div>
+        <div class="kv">
+          <span>Airbnb实际到手（含8.5% GST credit）</span>
+          <span id="hostAirbnbReal" class="mono val air"></span>
         </div>
         <div class="kv">
           <span>Booking host payout（约）</span>
           <span id="hostBooking" class="mono val book"></span>
         </div>
         <div class="hint" style="margin-top:6px">
-          估算口径：Airbnb ≈ guest pay × 0.8；Booking ≈ guest pay × 0.75
+          Airbnb：按你后台真实 price breakdown 反推的公式（guest total×0.845−税），未注册GST的flat-rate credit另加。Booking：估算口径 ≈ guest pay × 0.75。
         </div>
       </div>
 
@@ -317,15 +321,19 @@
 
       <div class="box" style="margin-top:12px">
         <div class="kv">
-          <span>6人 Airbnb host payout（约）</span>
+          <span>6人 Airbnb App显示到手</span>
           <span id="t2HostAirbnb" class="mono val air"></span>
+        </div>
+        <div class="kv">
+          <span>6人 Airbnb实际到手（含GST credit）</span>
+          <span id="t2HostAirbnbReal" class="mono val air"></span>
         </div>
         <div class="kv">
           <span>6人 Booking host payout（约）</span>
           <span id="t2HostBooking" class="mono val book"></span>
         </div>
         <div class="hint" style="margin-top:6px">
-          估算口径：Airbnb ≈ guest pay × 0.8；Booking ≈ guest pay × 0.75
+          Airbnb：按真实 price breakdown 反推公式；Booking：估算口径 ≈ guest pay × 0.75
         </div>
       </div>
 
@@ -369,17 +377,33 @@
 
 <script>
   // ======= constants: exactly your formulas =======
+  // 2026-07 更新：Airbnb 改单一服务费(15.5%)后，guest端不再叠加guest fee，
+  // 只剩GST（15%）。下面这套是从你后台真实 price breakdown 反推出来的公式，
+  // 不是官方文档写的"费率算在不含税subtotal"那套（实测不一致）。
   const NIGHTS = 2;
-  const AIRBNB_CLEANING = 90;
-  const AIRBNB_MULT = 1.31;
+  const AIRBNB_CLEANING = 106;     // 原90，已按新费率反推为真实值
+  const AIRBNB_GST = 1.15;         // guest total = subtotal × 1.15（新西兰GST）
+  const AIRBNB_FEE = 0.155;        // Airbnb单一服务费15.5%
+  const AIRBNB_GST_CREDIT = 0.085; // 未注册GST的flat-rate credit（算在不含税subtotal上）
 
   const BOOKING_GENIUS = 0.9;
   const BOOKING_CLEANING = 139;
 
-  // ===== Host payout (approximate) =====
-function airbnbHostPayoutFromGuestPay(guestPay) {
-  return guestPay * 0.8;
-}
+  // ===== Host payout =====
+  // Airbnb App里"You earn"实际显示的口径（反推得出）：
+  //   显示到手 = guest total × 0.845 − taxes
+  // 其中 taxes = guest total − guest total/1.15
+  function airbnbDisplayedEarn(guestPay) {
+    const subtotal = guestPay / AIRBNB_GST;
+    const taxes = guestPay - subtotal;
+    return guestPay * (1 - AIRBNB_FEE) - taxes;
+  }
+
+  // 未注册GST的host，实际到手还要再加回8.5% flat-rate credit（算在不含税subtotal上）
+  function airbnbRealEarn(guestPay) {
+    const subtotal = guestPay / AIRBNB_GST;
+    return airbnbDisplayedEarn(guestPay) + subtotal * AIRBNB_GST_CREDIT;
+  }
 
 function bookingHostPayoutFromGuestPay(guestPay) {
   return guestPay * 0.75;
@@ -390,30 +414,39 @@ function bookingHostPayoutFromGuestPay(guestPay) {
     return (Math.round(x * 100) / 100).toFixed(2);
   }
 
-  function extra(g) {
+  // Airbnb 的 extra guest fee：从你后台真实 price breakdown 反推（每晚）
+  // ⚠️ 假设：Booking.com 的 extra guest fee 维持你原来设的 30/60 不变。
+  //    如果 Booking 那边也调整过，告诉我具体数字，我再改 extraBooking()。
+  function extraAirbnb(g) {
+    if (g === 6) return 36;
+    if (g === 8) return 72;
+    return 0;
+  }
+
+  function extraBooking(g) {
     if (g === 6) return 30;
     if (g === 8) return 60;
     return 0;
   }
 
   function airbnbGuestPay(base, g) {
-    return (((base + extra(g)) * NIGHTS) + AIRBNB_CLEANING) * AIRBNB_MULT;
+    return (((base + extraAirbnb(g)) * NIGHTS) + AIRBNB_CLEANING) * AIRBNB_GST;
   }
 
   function bookingGuestPay(base, g) {
-    return ((base + extra(g)) * NIGHTS * BOOKING_GENIUS) + BOOKING_CLEANING;
+    return ((base + extraBooking(g)) * NIGHTS * BOOKING_GENIUS) + BOOKING_CLEANING;
   }
 
   // Solve booking base from airbnb base by equating guest pay at given g
   function solveBookingFromAirbnb(airBase, g) {
     const target = airbnbGuestPay(airBase, g);
-    return ((target - BOOKING_CLEANING) / (NIGHTS * BOOKING_GENIUS)) - extra(g);
+    return ((target - BOOKING_CLEANING) / (NIGHTS * BOOKING_GENIUS)) - extraBooking(g);
   }
 
   // Solve airbnb base from booking base by equating guest pay at given g
   function solveAirbnbFromBooking(bookBase, g) {
     const target = bookingGuestPay(bookBase, g);
-    return (((target / AIRBNB_MULT) - AIRBNB_CLEANING) / NIGHTS) - extra(g);
+    return (((target / AIRBNB_GST) - AIRBNB_CLEANING) / NIGHTS) - extraAirbnb(g);
   }
 
   // ======= TAB 1 (双向反推) =======
@@ -444,19 +477,18 @@ function bookingHostPayoutFromGuestPay(guestPay) {
 
   function refreshDetails() {
     const g = guests();
-    const ex = extra(g);
 
     dGuestsA.textContent = g;
     dGuestsB.textContent = g;
-    dExtraA.textContent = money(ex);
-    dExtraB.textContent = money(ex);
+    dExtraA.textContent = money(extraAirbnb(g));
+    dExtraB.textContent = money(extraBooking(g));
 
     const airBase = Number(a.value);
     const bookBase = Number(b.value);
 
     dGuestPayA.textContent = isFinite(airBase) ? money(airbnbGuestPay(airBase, g)) : "";
     dGuestPayB.textContent = isFinite(bookBase) ? money(bookingGuestPay(bookBase, g)) : "";
-    // ---- Host payout (approximate) ----
+    // ---- Host payout ----
     const airGuest = isFinite(airBase)
       ? airbnbGuestPay(airBase, g)
       : NaN;
@@ -467,7 +499,12 @@ function bookingHostPayoutFromGuestPay(guestPay) {
 
     document.getElementById("hostAirbnb").textContent =
       isFinite(airGuest)
-        ? money(airbnbHostPayoutFromGuestPay(airGuest))
+        ? money(airbnbDisplayedEarn(airGuest))
+        : "";
+
+    document.getElementById("hostAirbnbReal").textContent =
+      isFinite(airGuest)
+        ? money(airbnbRealEarn(airGuest))
         : "";
 
     document.getElementById("hostBooking").textContent =
@@ -519,12 +556,14 @@ function bookingHostPayoutFromGuestPay(guestPay) {
   const t2B8 = document.getElementById("t2B8");
 
   const t2HostAirbnb = document.getElementById("t2HostAirbnb");
+  const t2HostAirbnbReal = document.getElementById("t2HostAirbnbReal");
   const t2HostBooking = document.getElementById("t2HostBooking");
 
   function clearTab2Outputs(){
     t2A4.textContent = t2A6.textContent = t2A8.textContent = "";
     t2B4.textContent = t2B6.textContent = t2B8.textContent = "";
     t2HostAirbnb.textContent = "";
+    t2HostAirbnbReal.textContent = "";
     t2HostBooking.textContent = "";
   }
 
@@ -547,10 +586,12 @@ function bookingHostPayoutFromGuestPay(guestPay) {
       t2A6.textContent = money(A6);
       t2A8.textContent = money(A8);
 
-      t2HostAirbnb.textContent = money(airbnbHostPayoutFromGuestPay(A6));
+      t2HostAirbnb.textContent = money(airbnbDisplayedEarn(A6));
+      t2HostAirbnbReal.textContent = money(airbnbRealEarn(A6));
     } else {
       t2A4.textContent = t2A6.textContent = t2A8.textContent = "";
       t2HostAirbnb.textContent = "";
+      t2HostAirbnbReal.textContent = "";
     }
 
     // Booking side
